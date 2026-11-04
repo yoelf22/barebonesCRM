@@ -7,6 +7,7 @@ JSON files in this folder, committing each write to git.
 
 Reads:
   GET /campaigns /organizations /leads /followups /comments
+      (/leads serves followUpDate = last send + 10 days when newer than the user's choice; see with_auto_followups)
       /trail /observations /unmatched          -> the matching JSON file
 
 Writes (each one: pull -> apply -> commit -> push, serialized by a global lock):
@@ -26,7 +27,7 @@ Single user, localhost only, no auth. Without a git remote, writes still commit 
 
 Run:  python3 crm.py     (Ctrl-C to stop; CRM_PORT=8791 to use another port)
 """
-import http.server, json, os, subprocess, threading, time
+import http.server, json, os, subprocess, sys, threading, time
 from urllib.parse import urlparse
 import model
 
@@ -60,6 +61,50 @@ def load_json_file(name, default):
             return json.load(f)
     except Exception:
         return default
+
+AUTO_PUSH_DAYS = 10
+
+
+def with_auto_followups(leads):
+    """Serve followUpDate = last outbound + AUTO_PUSH_DAYS when a logged send is newer than the
+    user's last follow-up decision on that lead and the stored date is earlier (or missing).
+
+    The file is not rewritten: leads.json stays human-owned, and a date the user sets after the
+    send wins because the decision is then newer than the send. Sends come from the bot's
+    Log lines (direction "sent") and trail.json; decisions are the Log lines POST /lead writes
+    ("follow-up -> ..." / "follow-up cleared"). Nurture, non-active states and leads with an
+    upcoming meeting are left alone. Rows changed this way carry followUpAuto: true.
+    Added 2026-11-04: thirteen cards emailed on 29 Oct had been pushed by hand to +5 days.
+    """
+    import datetime
+    sent, decided = {}, {}
+    for c in load():
+        k, ts = c.get("key"), str(c.get("ts") or "")
+        if c.get("direction") == "sent":
+            sent[k] = max(sent.get(k, ""), ts)
+        elif c.get("via") != "bot" and ("follow-up \u2192" in str(c.get("text") or "")
+                                        or "follow-up cleared" in str(c.get("text") or "")):
+            decided[k] = max(decided.get(k, ""), ts)
+    for k, evs in (load_json_file("trail.json", {}) or {}).items():
+        for e in evs or []:
+            if e.get("direction") == "sent":
+                sent[k] = max(sent.get(k, ""), str(e.get("date") or ""))
+    meetings = {m.get("leadId") for m in load_json_file("meetings.json", [])}
+    kind = {(c["id"], st.get("key")): st.get("kind")
+            for c in load_json_file("campaigns.json", []) for st in (c.get("states") or [])}
+    for l in leads:
+        k, s = l.get("id"), sent.get(l.get("id"))
+        if not s or k in meetings or l.get("state") == "nurture" \
+           or kind.get((l.get("campaignId"), l.get("state"))) != "active" \
+           or s <= decided.get(k, ""):
+            continue
+        try:
+            target = (datetime.date.fromisoformat(s[:10]) + datetime.timedelta(days=AUTO_PUSH_DAYS)).isoformat()
+        except ValueError:
+            continue
+        if not l.get("followUpDate") or l["followUpDate"] < target:
+            l["followUpDate"], l["followUpAuto"] = target, True
+    return leads
 
 
 def git(*args):
@@ -482,7 +527,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def _ask_context(self, lead_id=None):
         """A compact snapshot of the model for the assistant to reason over."""
         camps = load_json_file("campaigns.json", [])
-        leads = load_json_file("leads.json", [])
+        leads = with_auto_followups(load_json_file("leads.json", []))
         orgs = {o["id"]: o for o in load_json_file("organizations.json", [])}
         lines = []
         for c in camps:
@@ -561,7 +606,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if p == "/organizations":
             return self._json(load_json_file("organizations.json", []))
         if p == "/leads":
-            return self._json(load_json_file("leads.json", []))
+            return self._json(with_auto_followups(load_json_file("leads.json", [])))
         if p == "/trail":
             return self._json(load_json_file("trail.json", {}))
         if p == "/meetings":
@@ -712,6 +757,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
 if __name__ == "__main__":
     os.chdir(ROOT)
+    if "--check-followups" in sys.argv:   # self-check: which rows the auto-push changes, and why
+        raw = {l["id"]: l.get("followUpDate") for l in load_json_file("leads.json", [])}
+        for l in with_auto_followups(load_json_file("leads.json", [])):
+            if l.get("followUpAuto"):
+                print("%-45s %s -> %s" % (l["id"], raw[l["id"]], l["followUpDate"]))
+        raise SystemExit
     print("Barebones CRM: http://localhost:%d/bbCRM.html" % PORT)
     print("Comments save to comments.json and auto-commit+push. Ctrl-C to stop.")
     try:
