@@ -286,9 +286,10 @@ function renderToday() {
   // for an event with no meetings.json row (a task-like event, a lead with no call) stays here.
   const inMeetings = new Set(AppLogic.upcomingMeetings(RAW.meetings, now).map(m => m.leadId));
   const inFrame = l => cal(l) && inMeetings.has(l.id);
-  // Search box: narrows every agenda frame to leads whose name or org matches.
+  // Search box: narrows every agenda frame to leads whose name, org or campaign matches.
   const q = (window.__asearch || "").trim().toLowerCase();
-  const hit = l => !q || ((l && l.name || "") + " " + ((MODEL.orgsById[l && l.orgId] || {}).name || "")).toLowerCase().includes(q);
+  const hit = l => !q || ((l && l.name || "") + " " + ((MODEL.orgsById[l && l.orgId] || {}).name || "")
+      + " " + campName(l && l.campaignId)).toLowerCase().includes(q);
   const rows = RAW.leads.filter(l => {
     if (inFrame(l) || !hit(l)) return false;
     const active = AppLogic.stateKind(MODEL.campaignsById[l.campaignId], l.state) === "active";
