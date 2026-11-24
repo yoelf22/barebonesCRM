@@ -165,7 +165,8 @@ function drawPeople() {
   const q = (window.__psearch || "").trim().toLowerCase();
   const hits = RAW.leads.filter(l => {
     const o = MODEL.orgsById[l.orgId];
-    return !q || (l.name||"").toLowerCase().includes(q) || (o && o.name.toLowerCase().includes(q));
+    return !q || (l.name||"").toLowerCase().includes(q) || (o && o.name.toLowerCase().includes(q))
+      || campName(l.campaignId).toLowerCase().includes(q);
   });
   const s = window.__sort, col = PEOPLE_COLS.find(c => c.key === s.col) || PEOPLE_COLS[0];
   hits.sort((a, b) => {
@@ -352,7 +353,7 @@ function renderToday() {
   // The box lives outside #agenda so typing redraws the frames without losing focus.
   let box = document.getElementById("asearch");
   if (!box) {
-    view.innerHTML = '<input id="asearch" placeholder="Search the agenda by name or org…" autocomplete="off" value="'+esc(window.__asearch||"")+'"><div id="agenda"></div>';
+    view.innerHTML = '<input id="asearch" placeholder="Search the agenda by name, org or campaign…" autocomplete="off" value="'+esc(window.__asearch||"")+'"><div id="agenda"></div>';
     box = document.getElementById("asearch");
     box.oninput = () => { window.__asearch = box.value; renderToday(); };
   }
@@ -456,7 +457,7 @@ async function meetingAction(calId, action){
 }
 function renderPerson() {
   if (!window.__personId) {
-    view.innerHTML = '<input id="search" placeholder="Search people by name or org…" autocomplete="off" value="'+esc(window.__psearch||"")+'"><div id="results"></div>';
+    view.innerHTML = '<input id="search" placeholder="Search people by name, org or campaign…" autocomplete="off" value="'+esc(window.__psearch||"")+'"><div id="results"></div>';
     const box = document.getElementById("search");
     box.oninput = () => { window.__psearch = box.value; drawPeople(); };
     drawPeople();
