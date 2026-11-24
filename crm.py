@@ -259,6 +259,7 @@ def _slug(s):
 
 DEFAULT_STATES = [{"key": "prospect", "label": "Prospect", "kind": "active"},
                   {"key": "contacted", "label": "Contacted", "kind": "active"},
+                  {"key": "phoned", "label": "Phoned", "kind": "active"},
                   {"key": "replied", "label": "Replied", "kind": "active"},
                   {"key": "won", "label": "Won", "kind": "won"},
                   {"key": "lost", "label": "Lost", "kind": "lost"}]

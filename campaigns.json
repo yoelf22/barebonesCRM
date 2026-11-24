@@ -17,6 +17,11 @@
     "kind": "active"
    },
    {
+    "key": "phoned",
+    "label": "Phoned",
+    "kind": "active"
+   },
+   {
     "key": "replied",
     "label": "Replied",
     "kind": "active"

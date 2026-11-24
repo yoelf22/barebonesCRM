@@ -718,7 +718,7 @@ function drawMapping(){
     ["notes","Notes",/note|comment/i]];
   const cid = document.getElementById("impcamp").value;
   const camp = (RAW.campaigns||[]).find(c => c.id === cid);
-  const states = camp ? camp.states : [{key:"prospect",label:"Prospect"},{key:"contacted",label:"Contacted"},{key:"replied",label:"Replied"},{key:"won",label:"Won"},{key:"lost",label:"Lost"}];
+  const states = camp ? camp.states : [{key:"prospect",label:"Prospect"},{key:"contacted",label:"Contacted"},{key:"phoned",label:"Phoned"},{key:"replied",label:"Replied"},{key:"won",label:"Won"},{key:"lost",label:"Lost"}];
   let h = '<div class="card"><h3>Map columns · '+csv.rows.length+' rows</h3>';
   fields.forEach(f => h += '<div class="controls"><label style="min-width:140px">'+f[1]+'</label> <select id="map_'+f[0]+'">'+(f[0]==="name"?"":none)+colOpts(f[2])+'</select></div>');
   h += '<div class="controls"><label style="min-width:140px">Initial state</label> <select id="impstate">'+states.map(s => '<option value="'+esc(s.key)+'">'+esc(s.label)+'</option>').join('')+'</select></div>';

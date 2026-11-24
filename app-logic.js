@@ -113,7 +113,7 @@
   // its state says. A campaign whose leads all enter mid-funnel (imported from replies) sets
   // entryStage on the campaign. A lost lead counts in every stage it reached, and drops at the last.
   const STAGES = ["reached", "contacted", "engaged", "won"];
-  const ENGAGED = new Set(["replied", "scheduled", "published", "referred", "won", "declined"]);
+  const ENGAGED = new Set(["replied", "phoned", "scheduled", "published", "referred", "won", "declined"]);
   function leadStage(campaign, lead, trail, observations) {
     const tr = (trail && trail[lead.id]) || [];
     const ob = observations && observations[lead.id];
