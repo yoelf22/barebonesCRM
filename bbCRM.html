@@ -570,6 +570,7 @@ function renderPerson() {
     + '<label>Website <input value="'+esc(hs.website||"")+'" placeholder="https://…" onchange="saveHandle(\''+idJs+'\',\'website\',this.value)"></label>'
     + '</div>';
   const links = [];
+  (l.emails||[]).filter(Boolean).forEach(m => links.push('<a class="link" href="mailto:'+esc(m)+'">'+esc(m)+' ↗</a>'));
   if (hs.phone) links.push('<a class="link" href="tel:'+esc(hs.phone.replace(/[^+\d]/g,""))+'">Call ↗</a>');
   Object.keys(HANDLES).forEach(k => { const u = safeUrl(hs[k]); if (u) links.push('<a class="link" href="'+esc(u)+'" target="_blank">'+HANDLES[k]+' ↗</a>'); });
   { const u = org && safeUrl(org.url); if (u) links.push('<a class="link" href="'+esc(u)+'" target="_blank">Org site ↗</a>'); }
