@@ -188,7 +188,8 @@ def persist_followup(key, followUpDate, author, via, closed=False, reopen=False)
 
 ENTITY = {
   "/lead":     ("leads.json",         {"state","followUpDate","waiting","notes",
-                                        "facts","strength","emails","handles","role","referredBy"}),
+                                        "facts","strength","emails","handles","role","referredBy",
+                                        "noFollowUp"}),
   "/org":      ("organizations.json", {"name","sector","region","url","campaignId"}),
   "/campaign": ("campaigns.json",     {"name","icp","goal","states","window",
                                         "targetType","notes"}),
@@ -202,7 +203,9 @@ def _delta_text(delta):
     for k, v in delta.items():
         if k == "id":
             continue
-        if k in names:
+        if k == "noFollowUp":
+            parts.append("no follow-up" if v else "follow-up resumed")
+        elif k in names:
             parts.append("%s cleared" % names[k] if v in (None, "") else "%s → %s" % (names[k], v))
         else:
             parts.append("%s updated" % k)

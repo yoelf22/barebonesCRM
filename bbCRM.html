@@ -298,6 +298,8 @@ function renderToday() {
     const lost = AppLogic.stateKind(MODEL.campaignsById[l.campaignId], l.state) === "lost";
     // nurture = parked until there is news: off the agenda unless a new reply flags it
     if (l.state === "nurture") return flagged(l);
+    // no follow-up = marked by hand as not a lead (a competitor, a contact): off unless a new reply flags it
+    if (l.noFollowUp) return flagged(l);
     return flagged(l) || meetToday[l.id] || (active && AppLogic.leadDue(l, now)) || (l.waiting === "me" && !lost);
   }).sort((a,b) => (STRENGTH_RANK[a.strength]-STRENGTH_RANK[b.strength])
       || (String(a.followUpDate||"9999")).localeCompare(String(b.followUpDate||"9999")));
@@ -305,7 +307,7 @@ function renderToday() {
   const current = rows.filter(l => meetToday[l.id] || !l.followUpDate || l.followUpDate === today);
   // every future-dated item worth seeing ahead of time — not only flagged ones (a scheduled
   // follow-up should show before its date). Calendar cases live in the meetings frame.
-  const upcoming = RAW.leads.filter(l => !inFrame(l) && hit(l) && l.followUpDate && l.followUpDate > today
+  const upcoming = RAW.leads.filter(l => !inFrame(l) && hit(l) && l.followUpDate && l.followUpDate > today && !l.noFollowUp
       && (AppLogic.stateKind(MODEL.campaignsById[l.campaignId], l.state) === "active" || flagged(l)
           || (l.waiting === "me" && AppLogic.stateKind(MODEL.campaignsById[l.campaignId], l.state) !== "lost")))
     .sort((a,b) => String(a.followUpDate).localeCompare(String(b.followUpDate)));
@@ -500,7 +502,8 @@ function renderPerson() {
   const curKind = AppLogic.stateKind(c, l.state);
   const la = AppLogic.lastAction(evs, (RAW.observations || {})[l.id]);
   const todayIso = new Date().toISOString().slice(0,10);
-  const due = !l.followUpDate ? '<span class="muted">none</span>'
+  const due = l.noFollowUp ? '<span class="muted">no follow-up</span>'
+    : !l.followUpDate ? '<span class="muted">none</span>'
     : l.followUpDate < todayIso ? '<b style="color:#b42318">overdue · '+esc(ilTime(l.followUpDate))+'</b>'
     : l.followUpDate === todayIso ? '<b>today</b>' : esc(ilTime(l.followUpDate));
   h += '<div class="strip">'
@@ -550,7 +553,11 @@ function renderPerson() {
     + '<label>Waiting on <select onchange="save(\''+idJs+'\',{waiting:this.value})"><option value="them"'+(l.waiting==="them"?" selected":"")+'>them</option><option value="me"'+(l.waiting==="me"?" selected":"")+'>me</option></select></label>'
     + '<label>Follow-up <span class="fu"><input type="date" value="'+esc(l.followUpDate||"")+'" onchange="save(\''+idJs+'\',{followUpDate:this.value||null})">'
     + ' <span class="muted">or in</span> <input type="number" id="ndays" value="10" min="1" style="width:56px"> <span class="muted">days</span> '
-    + '<button class="btn" onclick="snooze(\''+idJs+'\',parseInt(document.getElementById(\'ndays\').value,10)||10)">set</button></span></label>'
+    + '<button class="btn" onclick="snooze(\''+idJs+'\',parseInt(document.getElementById(\'ndays\').value,10)||10)">set</button>'
+    + (l.noFollowUp
+        ? ' <button class="btn" onclick="save(\''+idJs+'\',{noFollowUp:false})" title="put this person back on the agenda">Resume follow-up</button>'
+        : ' <button class="btn" onclick="save(\''+idJs+'\',{noFollowUp:true,followUpDate:null})" title="not a lead (competitor, contact): keep off the agenda unless they reply">No follow-up</button>')
+    + '</span></label>'
     + '<div class="close">'+(closed ? "Closed" : "Close")+'<div class="btns">'
     + '<button class="btn win'+(curKind==="won"?' on':'')+'" onclick="closeAs(\''+idJs+'\',\'won\')"'+(curKind==="won"?' disabled title="current outcome"':(wonState?'':' title="adds a Won state to this campaign"'))+'>✓ Won'+(curKind==="lost"?' instead':'')+'</button>'
     + '<button class="btn drop'+(curKind==="lost"?' on':'')+'" onclick="closeAs(\''+idJs+'\',\'lost\')"'+(curKind==="lost"?' disabled title="current outcome"':(lostState?'':' title="adds a Passed state to this campaign"'))+'>✕ Drop'+(curKind==="won"?' instead':'')+'</button>'
@@ -675,6 +682,7 @@ async function closeAs(id, kind) {
   await save(id, { state: state.key });
 }
 async function save(id, delta) {
+  if (delta.followUpDate && MODEL.leadsById[id].noFollowUp) delta = Object.assign({ noFollowUp: false }, delta);   // a new date resumes follow-up
   const err = document.getElementById("saveerr");
   if (location.protocol === "file:") { if(err) err.textContent = "read-only (open via localhost)"; return; }
   busy();
