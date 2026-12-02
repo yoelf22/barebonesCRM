@@ -204,7 +204,7 @@ def _delta_text(delta):
         if k == "id":
             continue
         if k == "noFollowUp":
-            parts.append("no follow-up" if v else "follow-up resumed")
+            parts.append("not a lead" if v else "marked as lead")
         elif k in names:
             parts.append("%s cleared" % names[k] if v in (None, "") else "%s → %s" % (names[k], v))
         else:

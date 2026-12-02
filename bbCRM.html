@@ -182,7 +182,7 @@ function drawPeople() {
   hits.forEach(l => {
     const o = MODEL.orgsById[l.orgId];
     h += '<tr onclick="openPerson(\'' + esc(l.id).replace(/'/g, "\\'") + '\')">'
-      + '<td class="pname">' + esc(l.name || "(no name)") + '</td>'
+      + '<td class="pname">' + esc(l.name || "(no name)") + (l.noFollowUp ? ' <span class="badge" style="background:#eaecef;color:#57606a">not a lead</span>' : '') + '</td>'
       + '<td>' + esc(o ? o.name : "") + '</td>'
       + '<td>' + esc(campName(l.campaignId)) + '</td>'
       + '<td class="pnext">' + (l.followUpDate ? esc(ilTime(l.followUpDate)) : '<span class="muted">—</span>') + '</td>'
@@ -471,7 +471,7 @@ function renderPerson() {
   const c = MODEL.campaignsById[l.campaignId], org = MODEL.orgsById[l.orgId];
   const roll = org ? AppLogic.orgRollup(org, MODEL.leadsByOrg, MODEL.campaignsById) : null;
   const fa = l.facts || {};
-  let badges = "";
+  let badges = l.noFollowUp ? '<span class="badge" style="background:#eaecef;color:#57606a">not a lead</span>' : "";
   if (fa.paidStatus === "paid") badges += '<span class="badge b-paid">paid</span>';
   if (fa.paidStatus === "vendor-placed") badges += '<span class="badge b-vendor">vendor-placed</span>';
   if (fa.formatRequested && fa.formatSent && fa.formatRequested !== fa.formatSent)
@@ -502,7 +502,7 @@ function renderPerson() {
   const curKind = AppLogic.stateKind(c, l.state);
   const la = AppLogic.lastAction(evs, (RAW.observations || {})[l.id]);
   const todayIso = new Date().toISOString().slice(0,10);
-  const due = l.noFollowUp ? '<span class="muted">no follow-up</span>'
+  const due = l.noFollowUp ? '<span class="muted">not a lead</span>'
     : !l.followUpDate ? '<span class="muted">none</span>'
     : l.followUpDate < todayIso ? '<b style="color:#b42318">overdue · '+esc(ilTime(l.followUpDate))+'</b>'
     : l.followUpDate === todayIso ? '<b>today</b>' : esc(ilTime(l.followUpDate));
@@ -555,8 +555,8 @@ function renderPerson() {
     + ' <span class="muted">or in</span> <input type="number" id="ndays" value="10" min="1" style="width:56px"> <span class="muted">days</span> '
     + '<button class="btn" onclick="snooze(\''+idJs+'\',parseInt(document.getElementById(\'ndays\').value,10)||10)">set</button>'
     + (l.noFollowUp
-        ? ' <button class="btn" onclick="save(\''+idJs+'\',{noFollowUp:false})" title="put this person back on the agenda">Resume follow-up</button>'
-        : ' <button class="btn" onclick="save(\''+idJs+'\',{noFollowUp:true,followUpDate:null})" title="not a lead (competitor, contact): keep off the agenda unless they reply">No follow-up</button>')
+        ? ' <button class="btn" onclick="save(\''+idJs+'\',{noFollowUp:false})" title="put this person back on the agenda">Mark as lead</button>'
+        : ' <button class="btn" onclick="save(\''+idJs+'\',{noFollowUp:true,followUpDate:null})" title="not a lead (competitor, contact): keep off the agenda unless they reply">Not a lead</button>')
     + '</span></label>'
     + '<div class="close">'+(closed ? "Closed" : "Close")+'<div class="btns">'
     + '<button class="btn win'+(curKind==="won"?' on':'')+'" onclick="closeAs(\''+idJs+'\',\'won\')"'+(curKind==="won"?' disabled title="current outcome"':(wonState?'':' title="adds a Won state to this campaign"'))+'>✓ Won'+(curKind==="lost"?' instead':'')+'</button>'
