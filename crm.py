@@ -111,20 +111,50 @@ def git(*args):
     return subprocess.run(["git", "-C", ROOT, *args], capture_output=True, text=True)
 
 
+# Writes within FLUSH_DELAY seconds of the first one share one commit and one push,
+# so a bulk edit is one commit instead of one per card and comment.
+# ponytail: a crash inside the window leaves the edits staged but uncommitted; the
+# next flush commits them, since `git commit` takes the whole index.
+FLUSH_DELAY = 5
+PENDING = []   # commit-message lines waiting for the next flush; guarded by LOCK
+
+
+def pull_if_idle():
+    """Absorb bot commits before a write, unless edits are staged and waiting."""
+    if not PENDING:
+        git("pull", "--no-edit", "--no-rebase", "-q")
+
+
+def commit_soon(message):
+    """Queue one message for the next batched commit. Caller holds LOCK and has `git add`-ed."""
+    PENDING.append(message)
+    if len(PENDING) == 1:
+        threading.Timer(FLUSH_DELAY, flush).start()
+
+
+def flush():
+    with LOCK:
+        if not PENDING:
+            return
+        msg = PENDING[0] if len(PENDING) == 1 else \
+            "%d edits: %s\n\n%s" % (len(PENDING), PENDING[0], "\n".join(PENDING))
+        git("-c", "user.name=Barebones CRM", "-c", "user.email=crm@localhost",
+            "commit", "-q", "-m", msg)
+        PENDING.clear()
+        if git("push", "-q", "origin", "main").returncode != 0:
+            git("pull", "--no-edit", "--no-rebase", "-q"); git("push", "-q", "origin", "main")
+
+
 def persist(comment):
     """Append one comment, commit comments.json only, and push. Bot-safe."""
     with LOCK:
-        git("pull", "--no-edit", "--no-rebase", "-q")      # absorb overnight bot commits
+        pull_if_idle()                                     # absorb overnight bot commits
         data = load()
         data.append(comment)
         with open(COMMENTS, "w", encoding="utf-8") as f:
             json.dump(data, f, indent=1, ensure_ascii=False)
         git("add", "comments.json")                        # comments.json ONLY, never index.html
-        git("-c", "user.name=Barebones CRM", "-c", "user.email=crm@localhost",
-            "commit", "-q", "-m", "comment: " + comment["key"])
-        if git("push", "-q", "origin", "main").returncode != 0:
-            git("pull", "--no-edit", "--no-rebase", "-q")
-            git("push", "-q", "origin", "main")
+        commit_soon("comment: " + comment["key"])
         return data
 
 
@@ -142,7 +172,7 @@ def persist_followup(key, followUpDate, author, via, closed=False, reopen=False)
     chose survives the bot, and the bot never has to know it exists.
     """
     with LOCK:
-        git("pull", "--no-edit", "--no-rebase", "-q")      # absorb overnight bot commits
+        pull_if_idle()                                     # absorb overnight bot commits
         data = load_followups()
         previous = data.get(key) or {}
         if closed:
@@ -178,11 +208,7 @@ def persist_followup(key, followUpDate, author, via, closed=False, reopen=False)
         with open(FOLLOWUPS, "w", encoding="utf-8") as f:
             json.dump(data, f, indent=1, ensure_ascii=False, sort_keys=True)
         git("add", "followups.json")                       # followups.json ONLY, never index.html
-        git("-c", "user.name=Barebones CRM", "-c", "user.email=crm@localhost",
-            "commit", "-q", "-m", message)
-        if git("push", "-q", "origin", "main").returncode != 0:
-            git("pull", "--no-edit", "--no-rebase", "-q")
-            git("push", "-q", "origin", "main")
+        commit_soon(message)
         return data
 
 
@@ -225,7 +251,7 @@ def persist_entity(fname, delta, allowed, message, log=None):
     pressing Drop on a lead that is already dropped changed nothing visible.
     """
     with LOCK:
-        git("pull", "--no-edit", "--no-rebase", "-q")
+        pull_if_idle()
         items = load_json_file(fname, [])
         model.apply_delta(items, delta, allowed)   # raises KeyError on unknown id
         if fname == "leads.json":
@@ -248,10 +274,7 @@ def persist_entity(fname, delta, allowed, message, log=None):
             with open(os.path.join(ROOT, "comments.json"), "w", encoding="utf-8") as f:
                 json.dump(comments, f, indent=1, ensure_ascii=False)
             git("add", "comments.json")
-        git("-c", "user.name=Barebones CRM", "-c", "user.email=crm@localhost",
-            "commit", "-q", "-m", message)
-        if git("push", "-q", "origin", "main").returncode != 0:
-            git("pull", "--no-edit", "--no-rebase", "-q"); git("push", "-q", "origin", "main")
+        commit_soon(message)
         return items
 
 
@@ -287,13 +310,10 @@ def _drop_unmatched(links):
 def persist_dismiss(links):
     """Drop unmatched entries the human chose not to promote."""
     with LOCK:
-        git("pull", "--no-edit", "--no-rebase", "-q")
+        pull_if_idle()
         if _drop_unmatched(set(links)):
             git("add", "inbox/unmatched.json")
-            git("-c", "user.name=Barebones CRM", "-c", "user.email=crm@localhost",
-                "commit", "-q", "-m", "dismiss: %d unmatched" % len(links))
-            if git("push", "-q", "origin", "main").returncode != 0:
-                git("pull", "--no-edit", "--no-rebase", "-q"); git("push", "-q", "origin", "main")
+            commit_soon("dismiss: %d unmatched" % len(links))
         return load_json_file("inbox/unmatched.json", [])
 
 
@@ -305,7 +325,7 @@ def persist_meeting(cal_id, action):
       action "ack"     -> accept a move: adopt newStart/newEnd as start/end and clear the flag.
     meetings.json is otherwise bot-owned; this is the one UI write to it."""
     with LOCK:
-        git("pull", "--no-edit", "--no-rebase", "-q")
+        pull_if_idle()
         items = load_json_file("meetings.json", [])
         changed = False
         if action == "dismiss":
@@ -323,10 +343,7 @@ def persist_meeting(cal_id, action):
         if changed:
             model.save(os.path.join(ROOT, "meetings.json"), items)
             git("add", "meetings.json")
-            git("-c", "user.name=Barebones CRM", "-c", "user.email=crm@localhost",
-                "commit", "-q", "-m", "meeting: %s %s" % (action, cal_id))
-            if git("push", "-q", "origin", "main").returncode != 0:
-                git("pull", "--no-edit", "--no-rebase", "-q"); git("push", "-q", "origin", "main")
+            commit_soon("meeting: %s %s" % (action, cal_id))
         return items
 
 
@@ -336,17 +353,14 @@ def persist_motion(motion):
     (never sends, BCC Boardy), and marks the motion done. Bot-owned file; this is the UI's request."""
     import uuid
     with LOCK:
-        git("pull", "--no-edit", "--no-rebase", "-q")
+        pull_if_idle()
         items = load_json_file("motions.json", [])
         motion = {"id": uuid.uuid4().hex[:8], "status": "pending",
                   "requestedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), **motion}
         items.append(motion)
         model.save(os.path.join(ROOT, "motions.json"), items)
         git("add", "motions.json")
-        git("-c", "user.name=Barebones CRM", "-c", "user.email=crm@localhost",
-            "commit", "-q", "-m", "motion: %s (%s)" % (motion.get("type"), motion.get("date","")))
-        if git("push", "-q", "origin", "main").returncode != 0:
-            git("pull", "--no-edit", "--no-rebase", "-q"); git("push", "-q", "origin", "main")
+        commit_soon("motion: %s (%s)" % (motion.get("type"), motion.get("date","")))
         return items
 
 
@@ -361,7 +375,7 @@ def persist_import(campaign_id, campaign_name, rows, default_state, dismiss_link
     same commit (promote-from-unmatched).
     """
     with LOCK:
-        git("pull", "--no-edit", "--no-rebase", "-q")
+        pull_if_idle()
         campaigns = load_json_file("campaigns.json", [])
         camp = next((c for c in campaigns if c.get("id") == campaign_id), None)
         created_campaign = False
@@ -422,10 +436,7 @@ def persist_import(campaign_id, campaign_name, rows, default_state, dismiss_link
         if _drop_unmatched(set(dismiss_links)):
             files.append("inbox/unmatched.json")
         git("add", *files)
-        git("-c", "user.name=Barebones CRM", "-c", "user.email=crm@localhost",
-            "commit", "-q", "-m", "import: %d leads into %s" % (added_leads, campaign_id))
-        if git("push", "-q", "origin", "main").returncode != 0:
-            git("pull", "--no-edit", "--no-rebase", "-q"); git("push", "-q", "origin", "main")
+        commit_soon("import: %d leads into %s" % (added_leads, campaign_id))
         return {"addedLeads": added_leads, "addedOrgs": added_orgs, "state": state,
                 "createdCampaign": created_campaign, "campaignId": campaign_id}
 
