@@ -554,13 +554,13 @@ function renderPerson() {
     + '<label>Follow-up <span class="fu"><input type="date" value="'+esc(l.followUpDate||"")+'" onchange="save(\''+idJs+'\',{followUpDate:this.value||null})">'
     + ' <span class="muted">or in</span> <input type="number" id="ndays" value="10" min="1" style="width:56px"> <span class="muted">days</span> '
     + '<button class="btn" onclick="snooze(\''+idJs+'\',parseInt(document.getElementById(\'ndays\').value,10)||10)">set</button>'
-    + (l.noFollowUp
-        ? ' <button class="btn" onclick="save(\''+idJs+'\',{noFollowUp:false})" title="put this person back on the agenda">Mark as lead</button>'
-        : ' <button class="btn" onclick="save(\''+idJs+'\',{noFollowUp:true,followUpDate:null})" title="not a lead (competitor, contact): keep off the agenda unless they reply">Not a lead</button>')
     + '</span></label>'
     + '<div class="close">'+(closed ? "Closed" : "Close")+'<div class="btns">'
     + '<button class="btn win'+(curKind==="won"?' on':'')+'" onclick="closeAs(\''+idJs+'\',\'won\')"'+(curKind==="won"?' disabled title="current outcome"':(wonState?'':' title="adds a Won state to this campaign"'))+'>✓ Won'+(curKind==="lost"?' instead':'')+'</button>'
     + '<button class="btn drop'+(curKind==="lost"?' on':'')+'" onclick="closeAs(\''+idJs+'\',\'lost\')"'+(curKind==="lost"?' disabled title="current outcome"':(lostState?'':' title="adds a Passed state to this campaign"'))+'>✕ Drop'+(curKind==="won"?' instead':'')+'</button>'
+    + (l.noFollowUp
+        ? '<button class="btn" onclick="save(\''+idJs+'\',{noFollowUp:false})" title="put this person back on the agenda">Mark as lead</button>'
+        : '<button class="btn" onclick="save(\''+idJs+'\',{noFollowUp:true,followUpDate:null})" title="not a lead (competitor, contact): keep off the agenda unless they reply">Not a lead</button>')
     + '</div>'+(closed ? '<span class="muted">reopen: pick an active state</span>' : '')+'</div>'
     + '<span class="err" id="saveerr"></span>'
     + '</div></div></div>';
