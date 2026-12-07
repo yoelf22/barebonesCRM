@@ -50,7 +50,7 @@ There is no database, no build step, no framework, and no dependency to install.
   the page and accepts small delta writes. Each write is applied to fresh state and committed,
   so git history is your audit trail and your undo.
 - **The page is one file**, `bbCRM.html`, in vanilla JavaScript. Three views (Today, Campaigns,
-  People) plus a CSV importer and a plain-English Ask tab. Today splits into Today / Overdue /
+  People) plus a CSV importer. Today splits into Today / Overdue /
   Future-flagged; a person card shows and edits role and LinkedIn/X/website links. No bundler.
 - **The rules live in one module**, `model.py`. Entity shapes, validation, and how a
   delta is applied. If you want a new field or a new state, this is the only file
@@ -84,19 +84,12 @@ Know these before you adopt it.
 - **The schema is opinionated.** The `facts` block on a lead reflects the outreach it was
   extracted from (paid or free, format sent, physical copy offered). Edit `model.py` to make
   it yours rather than working around it.
-  One convention on top: `facts.told = {"<key>": {"date", "kind", "ref"}}` records that a lead
-  heard about a one-off communication (a report, a launch). The Ask tab then lists who was told
-  and which warm leads were not, so "who hasn't heard about X yet?" has an answer.
-- **The Ask tab needs an assistant.** It uses a locally installed Claude Code (`claude`) with
-  no API key, or falls back to an `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` you set. With neither,
-  it stays off. Either way it sends a compact summary of your data to the model.
 
 If those constraints fit, the rest of this file is everything you need.
 
 ## Set it up
 
-Steps 1 to 3 need nothing but Python 3 and git. Steps 4 and 5 are optional and each touch one
-external service.
+Steps 1 to 3 need nothing but Python 3 and git. Step 4 is optional and touches your mail.
 
 **1. Fork, make it private, clone.** Fork this repo on GitHub, switch the fork to **private**
 before you put a real name in it, then clone your fork. Your fork is where every save gets
@@ -123,18 +116,7 @@ printf '[]' > leads.json; printf '[]' > organizations.json; printf '[]' > campai
 Then use the **Import CSV** tab. It creates the campaign, maps your columns and de-duplicates
 organizations by name. One CSV per campaign. Details under Onboarding below.
 
-**4. Optional: the Ask tab.** If you have Claude Code installed, the Ask tab just works — it
-runs the local `claude` CLI with your own logged-in session, no key. Otherwise export one API
-key before starting the server. Skip it and everything else works.
-
-```
-# nothing to do if `claude` (Claude Code) is on your PATH, or:
-export ANTHROPIC_API_KEY=sk-ant-...      # Claude, or
-export OPENAI_API_KEY=sk-...             # ChatGPT
-python3 crm.py
-```
-
-**5. Optional: the bot.** A daily process that reads your mail, matches replies to leads,
+**4. Optional: the bot.** A daily process that reads your mail, matches replies to leads,
 and marks them on the Today view. Not shipped here. What is shipped is the file contract it
 writes to and the UI that renders it. You need leads in the CRM first, a git remote the bot
 can push to, a mail source it can read, and a schedule. **[BOT.md](BOT.md)** has the contract,
@@ -188,7 +170,6 @@ here so you can add one; [BOT.md](BOT.md) is the contract.
   creating the campaign if it doesn't exist yet. Optional `dismissLinks` drops the matching
   `inbox/unmatched.json` entries in the same commit (this is how Promote works).
 - `POST /dismiss` — drop `inbox/unmatched.json` entries by link without promoting.
-- `POST /ask` — plain-English Q&A about your CRM via an LLM (see below).
 
 Writes are **deltas**, never the whole store, so concurrent edits don't overwrite each other.
 
@@ -199,7 +180,7 @@ Writes are **deltas**, never the whole store, so concurrent edits don't overwrit
 | `crm.py` | stdlib HTTP server + delta-write endpoints (git commit on write) |
 | `model.py` | entity schema, validators, `apply_delta` |
 | `app-logic.js` | pure join / roll-up / funnel / due helpers (browser + Node) |
-| `bbCRM.html` | the board: Today, Campaigns, People, Import CSV, Unmatched, Ask + write-back controls |
+| `bbCRM.html` | the board: Today, Campaigns, People, Import CSV, Unmatched + write-back controls |
 | `campaigns/organizations/leads.json` | the data (ships with one sample of each) |
 | `test_*.py`, `test_app_logic.js` | plain-assert tests (`python3 test_x.py`, `node test_app_logic.js`) |
 | `BOT.md` | the contract for an optional mail-reading bot, plus a paste-ready example |
@@ -231,30 +212,6 @@ New here? The fastest start is the **Import CSV** tab:
 Works for any kind of list — press contacts, investors, academics, event invitees — one CSV per
 campaign.
 
-## Ask (plain-English assistant)
-
-The **Ask** tab lets you talk to Claude or ChatGPT about how the CRM works and what to do next,
-in plain English. It reads a compact summary of your data — campaign funnels plus what needs
-attention now (overdue, waiting-on-you, and bot-flagged leads) and the person you're viewing —
-but is **read-only**: it explains and points you at the right control; it never changes data.
-
-Provider order:
-
-1. **Local Claude Code.** If the `claude` CLI is on your PATH, the Ask tab uses it with your own
-   logged-in session — **no API key**. It runs `claude -p` from a temp dir (question on stdin),
-   defaulting to the `sonnet` model for speed.
-2. **API key.** With no CLI, export `ANTHROPIC_API_KEY` (Claude) or `OPENAI_API_KEY` (ChatGPT)
-   before starting the server.
-
-```
-export ANTHROPIC_API_KEY=sk-ant-...      # only needed if you have no local `claude`
-python3 crm.py
-```
-
-Override the model with `CRM_LLM_MODEL` (and the CLI path with `CRM_CLAUDE_BIN`). An API key
-stays server-side, never sent to the browser. The HTTP paths use the standard library (`urllib`)
-so the project keeps **zero dependencies**.
-
 ## Fork it and make it yours
 
 This is a starting point, not a product. The logic is small and readable on purpose — clone or
@@ -264,7 +221,7 @@ fork the repo and change it to fit your workflow:
 - **`bbCRM.html`** — the views and controls (one file, vanilla JS, no build step).
 - **`crm.py`** — the endpoints (add your own; each write is a git commit).
 
-If you're not sure how a piece works, run it and ask the **Ask** tab, or fork and experiment —
+If you're not sure how a piece works, run it, or fork and experiment —
 nothing here is precious.
 
 ## License

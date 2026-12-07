@@ -133,7 +133,6 @@ a.link:hover { text-decoration:underline; }
     <button class="tab" data-tab="people">People</button>
     <button class="tab" data-tab="import">Import CSV</button>
     <button class="tab" data-tab="unmatched">Unmatched</button>
-    <button class="tab" data-tab="ask">Chat</button>
   </div>
   <div id="view"></div>
 </div>
@@ -242,7 +241,7 @@ function backLabel(){
   const b = window.__back;
   if (!b || b.tab === "people") return "all people";
   if (b.camp) return campName(b.camp) + " leads";
-  return { today:"Today", campaigns:"Campaigns", unmatched:"Unmatched", ask:"Ask" }[b.tab] || b.tab;
+  return { today:"Today", campaigns:"Campaigns", unmatched:"Unmatched" }[b.tab] || b.tab;
 }
 
 function render() {
@@ -252,7 +251,6 @@ function render() {
   else if (window.__tab === "campaigns") renderCampaigns();
   else if (window.__tab === "import") renderImport();
   else if (window.__tab === "unmatched") renderUnmatched();
-  else if (window.__tab === "ask") renderAsk();
   else renderPerson();
 }
 
@@ -822,31 +820,6 @@ function parseCSV(text){
   const nonEmpty = rows.filter(r => r.some(c => c.trim() !== ""));
   const headers = (nonEmpty.shift() || []).map(h => h.trim());
   return { headers, rows: nonEmpty };
-}
-
-// ---- Ask (plain-English assistant) ----
-function renderAsk(){
-  const hist = window.__askHistory || [];
-  view.innerHTML = '<div class="card"><h3>Ask — plain English</h3>'
-    + '<p class="muted">Chat about how this CRM works and what to do next. It reads a summary of your data but <b>cannot change anything</b> — it explains and points you at the right control.</p>'
-    + '<div id="asklog">' + hist.map(mm =>
-        '<div class="trail-row"><span class="trail-when">'+(mm.role==="user"?"you":"ai")+'</span><span>'+esc(mm.content).replace(/\n/g,"<br>")+'</span></div>').join('') + '</div>'
-    + '<div style="display:flex;gap:6px;margin-top:8px"><input id="askin" placeholder="e.g. What should I do today?  How do I close a lead as won?" style="flex:1;font:inherit;font-size:13px;padding:6px 8px;border:1px solid #d8d8d2;border-radius:6px" onkeydown="if(event.key===\'Enter\')doAsk()"><button class="btn" onclick="doAsk()">Send</button></div>'
-    + '<div id="askerr" class="muted" style="margin-top:6px"></div></div>';
-  const box = document.getElementById("asklog"); if (box) box.scrollTop = box.scrollHeight;
-}
-async function doAsk(){
-  const inp = document.getElementById("askin"); const q = (inp.value||"").trim(); if (!q) return;
-  window.__askHistory = window.__askHistory || [];
-  window.__askHistory.push({ role:"user", content:q });
-  renderAsk(); document.getElementById("askerr").textContent = "thinking…";
-  try {
-    const r = await fetch("/ask", { method:"POST", headers:{"Content-Type":"application/json"},
-      body: JSON.stringify({ question:q, history: window.__askHistory.slice(0,-1), leadId: window.__personId || null }) });
-    const d = await r.json();
-    window.__askHistory.push({ role:"assistant", content: d.answer || d.error || "(no answer)" });
-    renderAsk();
-  } catch(e){ document.getElementById("askerr").textContent = "Server error — is crm.py running?"; }
 }
 
 document.querySelectorAll(".tab").forEach(b => b.onclick = () => setTab(b.dataset.tab));
