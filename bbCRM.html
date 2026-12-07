@@ -87,6 +87,9 @@ a.link:hover { text-decoration:underline; }
 .strip > span { padding:8px 14px; border-right:1px solid #e7e7e2; display:flex; flex-direction:column; gap:2px; }
 .strip > span:last-child { border-right:none; }
 .strip .k { color:#8a8a82; font-size:10px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; }
+.strip .v { font-size:13px; font-weight:400; line-height:1.4; }
+.strip .v-alert { color:#b42318; }
+.strip .v-dim { color:#8a8a82; }
 .strip .wv .badge { margin-left:0; }
 .panel { margin-top:14px; border:1px solid #e7e7e2; border-radius:8px; overflow:hidden; background:#fff; }
 .panel h4 { margin:0; padding:7px 12px; font-size:11px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:#6b6b66; background:#f3f3ef; border-bottom:1px solid #e7e7e2; }
@@ -503,14 +506,14 @@ function renderPerson() {
   const todayIso = new Date().toISOString().slice(0,10);
   const due = l.noFollowUp ? '<span class="muted">not a lead</span>'
     : !l.followUpDate ? '<span class="muted">none</span>'
-    : l.followUpDate < todayIso ? '<b style="color:#b42318">overdue · '+esc(ilTime(l.followUpDate))+'</b>'
-    : l.followUpDate === todayIso ? '<b>today</b>' : esc(ilTime(l.followUpDate));
+    : l.followUpDate < todayIso ? '<span class="v-alert">overdue · '+esc(ilTime(l.followUpDate))+'</span>'
+    : l.followUpDate === todayIso ? 'today' : esc(ilTime(l.followUpDate));
   h += '<div class="strip">'
-    + '<span><span class="k">Campaign</span>'+esc(campName(l.campaignId))+'</span>'
-    + '<span><span class="k">State</span><span>'+esc(l.state)+' '+kindBadge(curKind)+'</span></span>'
-    + '<span><span class="k">Waiting on</span><span class="wv"><span class="badge '+(l.waiting==="me"?"b-me":"b-them")+'">'+esc(l.waiting)+'</span></span></span>'
-    + (la ? '<span><span class="k">Last action</span>'+(la.direction==="sent"?"→ you sent":"← you received")+' · '+esc(ilTime(la.date))+'</span>' : '')
-    + '<span><span class="k">Due</span>'+due+'</span>';
+    + '<span><span class="k">Campaign</span><span class="v">'+esc(campName(l.campaignId))+'</span></span>'
+    + '<span><span class="k">State</span><span class="v">'+esc(l.state)+' <span class="v-dim">· '+esc(curKind)+'</span></span></span>'
+    + '<span><span class="k">Waiting on</span><span class="v'+(l.waiting==="me"?" v-alert":"")+'">'+(l.waiting==="me"?"you":esc(l.waiting))+'</span></span>'
+    + (la ? '<span><span class="k">Last action</span><span class="v">'+(la.direction==="sent"?"→ you sent":"← you received")+' · '+esc(ilTime(la.date))+'</span></span>' : '')
+    + '<span><span class="k">Due</span><span class="v">'+due+'</span></span>';
   if (l.referredBy) { const rb = MODEL.leadsById[l.referredBy];
     h += '<span><span class="k">Referred by</span>'+(rb?'<a class="link" onclick="openPerson(\''+esc(l.referredBy).replace(/'/g,"\\'")+'\')">'+esc(rb.name)+'</a>':esc(l.referredBy))+'</span>'; }
   if (fa.paidStatus && fa.paidStatus!=="free") h += '<span><span class="k">Paid</span>'+esc(fa.paidStatus)+(fa.amount?(" ("+esc(fa.amount)+")"):"")+'</span>';
