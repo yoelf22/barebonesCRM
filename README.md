@@ -37,8 +37,9 @@ What is left is what a single operator actually gains:
 - **Nothing to keep alive.** No service to renew, no database to migrate, no dependency to
   update. If you stop using it for a year it still runs.
 
-The same choice sets a hard ceiling: it does not scale to a second person. That is covered
-under limitations below. If you work alone, that ceiling is above you.
+The same choice sets a ceiling: the local server does not scale to a second person. That is
+covered under limitations below. If you work alone, that ceiling is above you. If you don't,
+there is an optional multi-user mode (step 5 of the setup), which you turn on when you install.
 
 ## The lean structure
 
@@ -69,8 +70,9 @@ Know these before you adopt it.
 - **Single user.** This is the main one, and the flip side of the section above. There
   are no accounts, no roles, no shared access, and a global lock that allows one write at a
   time. A colleague cannot log in because there is no login. Two people editing the same
-  repo would fight over git. A team needs a different tool. Do not expose the port to a
-  network.
+  repo would fight over git. Do not expose the port to a network. A small team can use the
+  optional multi-user mode instead (setup step 5); it trades the no-login promise for GitHub
+  sign-in and lead ownership.
 - **Git is the persistence layer.** Every save runs a pull, a commit, and a push. Without a
   remote it still commits locally, but a broken git state means broken saves. Keep the repo
   clean.
@@ -121,6 +123,28 @@ and marks them on the Today view. Not shipped here. What is shipped is the file 
 writes to and the UI that renders it. You need leads in the CRM first, a git remote the bot
 can push to, a mail source it can read, and a schedule. **[BOT.md](BOT.md)** has the contract,
 the full prerequisites, and a ready-to-paste prompt for a hosted agent with a Gmail connector.
+
+**5. Optional: multi-user mode.** Leave this out and the board stays single-user. Turn it on
+and a hosted copy of the board reads and writes your private data repo directly through the
+GitHub API, with no server: each person signs in with their own GitHub token, and every save
+is a commit under their account. Two people's edits to different fields both survive (a
+refused commit is re-read and re-applied).
+
+- **Ownership.** `owners.json` in the repo maps each lead to one owner. A card is read-only
+  until you press **Take ownership**; it stays yours until someone else takes it, and a save
+  on a lead someone else owns is refused. The Log stays open to everyone. Rows show the owner,
+  and the Today tab gets an **All / I Own** filter next to the campaign filter.
+- **What you need:** your data repo on GitHub (private), each user with write access, and a
+  fine-grained token per user with *Contents: Read and write* on that repo only (an org owner
+  approves members' tokens). A Netlify site for the hosted board (free tier is enough).
+- **Turn it on:** in `bbCRM.html`, set the repo on the backend script tag:
+  `<script src="gh-backend.js" data-repo="you/your-crm-data">`. Then deploy the board with
+  `NETLIFY_SITE=<site> scripts/deploy-board.sh`. The script publishes only the page and its
+  scripts, never a `.json` file: the data stays in the repo, behind each user's token.
+- **Local copy:** `crm.py` still works and ignores ownership. Add `?gh` to the local URL to
+  try GitHub mode against the repo.
+- **Not on the hosted board:** CSV import, dismissing Unmatched items and follow-up motions
+  need `crm.py`.
 
 **6. Install the pre-commit guard.** `.git/hooks` is not versioned, so after every fresh clone
 link the hook in. It refuses to commit JSON that holds a real email address, a LinkedIn/X
@@ -181,6 +205,8 @@ Writes are **deltas**, never the whole store, so concurrent edits don't overwrit
 | `model.py` | entity schema, validators, `apply_delta` |
 | `app-logic.js` | pure join / roll-up / funnel / due helpers (browser + Node) |
 | `bbCRM.html` | the board: Today, Campaigns, People, Import CSV, Unmatched + write-back controls |
+| `gh-backend.js` | optional multi-user mode: GitHub API backend, sign-in, lead ownership (off until `data-repo` is set) |
+| `scripts/deploy-board.sh` | publishes the board (code only) to Netlify for multi-user mode |
 | `campaigns/organizations/leads.json` | the data (ships with one sample of each) |
 | `test_*.py`, `test_app_logic.js` | plain-assert tests (`python3 test_x.py`, `node test_app_logic.js`) |
 | `BOT.md` | the contract for an optional mail-reading bot, plus a paste-ready example |
@@ -192,6 +218,7 @@ python3 test_model.py
 python3 test_delta.py
 python3 test_endpoints.py
 node test_app_logic.js
+node test_gh_backend.js
 ```
 
 ## Notes

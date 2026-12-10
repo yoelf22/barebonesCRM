@@ -71,6 +71,8 @@ a.link:hover { text-decoration:underline; }
 .flagbox { background:#fff8e6; border:1px solid #ffe08a; border-radius:8px; padding:8px 10px; margin:6px 0; font-size:13px; }
 .flagbox .frow { margin-top:6px; display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
 .flagbox input { font:inherit; font-size:12px; padding:3px 6px; border:1px solid #d8d8d2; border-radius:5px; }
+.abar { display:flex; gap:8px; } .abar #asearch { flex:1; }
+#acamp, #aown { font:inherit; font-size:14px; padding:9px 12px; border:1px solid #d8d8d2; border-radius:8px; margin-bottom:12px; background:#fff; }
 #search, #asearch { width:100%; font:inherit; font-size:14px; padding:9px 12px; border:1px solid #d8d8d2; border-radius:8px; margin-bottom:12px; }
 .err { color:#b42318; font-size:12px; margin-left:8px; }
 .trail-row { display:flex; gap:8px; padding:4px 0; border-top:1px solid #f0f0ec; font-size:12px; }
@@ -142,6 +144,8 @@ a.link:hover { text-decoration:underline; }
 </div>
 
 <script src="app-logic.js"></script>
+<!-- Multi-user mode (optional): put your data repo here, e.g. data-repo="you/your-crm-data". See README. -->
+<script src="gh-backend.js" data-repo=""></script>
 <script>
 const CAMPLABEL = {}; // optional display-name overrides by campaign id; empty = use each campaign's own name
 const STRENGTH_RANK = { strong:0, medium:1, stretch:2 };
@@ -223,6 +227,7 @@ async function load() {
       (location.protocol === "file:") ? '<div class="banner">Opened as a file — read-only. Run <b>python3 crm.py</b> and open http://localhost:8787/bbCRM.html to edit.</div>' : "";
     render();
   } catch (e) {
+    if (window.GH) { GH.showSignIn(GH.signedIn() ? "Could not read the repo with this token." : ""); return; }
     document.getElementById("banner").innerHTML =
       '<div class="banner">Could not load data — is the server running? Start it with <b>python3 crm.py</b>.</div>';
   }
@@ -291,8 +296,11 @@ function renderToday() {
   const inFrame = l => cal(l) && inMeetings.has(l.id);
   // Search box: narrows every agenda frame to leads whose name, org or campaign matches.
   const q = (window.__asearch || "").trim().toLowerCase();
-  const hit = l => !q || ((l && l.name || "") + " " + ((MODEL.orgsById[l && l.orgId] || {}).name || "")
-      + " " + campName(l && l.campaignId)).toLowerCase().includes(q);
+  const cf = window.__acamp || "";
+  // "I own" filter (multi-user mode only: owners.json lives behind GH)
+  const mine = window.__amine && window.GH && GH.signedIn();
+  const hit = l => (!mine || GH.owns(l && l.id)) && (!cf || (l && l.campaignId) === cf) && (!q || ((l && l.name || "") + " " + ((MODEL.orgsById[l && l.orgId] || {}).name || "")
+      + " " + campName(l && l.campaignId)).toLowerCase().includes(q));
   const rows = RAW.leads.filter(l => {
     if (inFrame(l) || !hit(l)) return false;
     const active = AppLogic.stateKind(MODEL.campaignsById[l.campaignId], l.state) === "active";
@@ -357,7 +365,12 @@ function renderToday() {
   // The box lives outside #agenda so typing redraws the frames without losing focus.
   let box = document.getElementById("asearch");
   if (!box) {
-    view.innerHTML = '<input id="asearch" placeholder="Search the agenda by name, org or campaign…" autocomplete="off" value="'+esc(window.__asearch||"")+'"><div id="agenda"></div>';
+    view.innerHTML = '<div class="abar"><input id="asearch" placeholder="Search the agenda by name, org or campaign…" autocomplete="off" value="'+esc(window.__asearch||"")+'">'
+      + '<select id="acamp" onchange="window.__acamp=this.value;renderToday()"><option value="">All campaigns</option>'
+      + RAW.campaigns.map(c => '<option value="'+esc(c.id)+'"'+(window.__acamp===c.id?' selected':'')+'>'+esc(campName(c.id))+'</option>').join('')
+      + '</select>'
+      + (window.GH && GH.signedIn() ? '<select id="aown" onchange="window.__amine=this.value===\'mine\';renderToday()"><option value="all">All</option><option value="mine"'+(window.__amine?' selected':'')+'>I Own</option></select>' : '')
+      + '</div><div id="agenda"></div>';
     box = document.getElementById("asearch");
     box.oninput = () => { window.__asearch = box.value; renderToday(); };
   }
@@ -618,8 +631,10 @@ function saveHandle(id, key, val){
 // A write does a git commit+push and can take a few seconds. Disable the detail's buttons
 // and show "saving…" the instant a button is clicked, so it never looks dead. render() at
 // the end of each handler rebuilds the detail, which re-enables everything.
+// Undo busy() after a failed save: re-enable only what busy() disabled (a locked card stays read-only).
+function unbusy() { view.querySelectorAll("button[data-busy]").forEach(b => { b.disabled = false; b.removeAttribute("data-busy"); }); }
 function busy() {
-  view.querySelectorAll("button").forEach(b => b.disabled = true);
+  view.querySelectorAll("button:not(:disabled)").forEach(b => { b.disabled = true; b.dataset.busy = "1"; });
   const s = document.getElementById("saveerr"); if (s) { s.textContent = "saving…"; s.classList.remove("err"); }
 }
 
@@ -691,13 +706,13 @@ async function save(id, delta) {
   try {
     const r = await fetch("/lead", { method:"POST", headers:{"Content-Type":"application/json"},
       body: JSON.stringify(Object.assign({ id }, delta)) });
-    if (!r.ok) { if(err) err.textContent = r.status===404 ? "unknown id" : ("save failed ("+r.status+")"); return; }
+    if (!r.ok) { const j = await r.json().catch(() => ({})); if(err) err.textContent = j.error || ("save failed ("+r.status+")"); unbusy(); return; }
     const leads = await r.json();
     RAW.leads = leads;
     MODEL = AppLogic.buildModel(RAW.campaigns, RAW.orgs, leads, RAW.trail);
     const rc = await fetch("/comments"); if (rc.ok) RAW.comments = await rc.json();  // the save also wrote a Log line
     render();
-  } catch (e) { if(err) err.textContent = "server down — start crm.py"; }
+  } catch (e) { if(err) err.textContent = window.GH ? "save failed: " + e.message : "server down — start crm.py"; unbusy(); }
 }
 
 // ---- Import CSV (onboarding) ----
