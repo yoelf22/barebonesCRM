@@ -19,6 +19,13 @@ h1 { font-size:20px; font-weight:600; margin:0 0 2px; }
 .tab.active { color:#1f1f1d; border-bottom-color:#1f6feb; }
 .card { background:#fff; border:1px solid #e7e7e2; border-radius:10px; margin-bottom:10px; padding:12px 14px; }
 .card h3 { margin:0 0 2px; font-size:15px; }
+.camp-group { margin:48px 0 8px; font-size:16px; color:#667085; }
+.tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:10px; align-items:start; }
+.tiles .card { margin:0; }
+.tile[open] { grid-column:1 / -1; }
+.tile > summary { cursor:pointer; list-style:none; }
+.tile > summary::-webkit-details-marker { display:none; }
+.tile[open] > summary { margin-bottom:6px; }
 .muted { color:#8a8a82; font-size:12px; }
 .row { display:flex; justify-content:space-between; gap:12px; padding:8px 0; border-top:1px solid #f0f0ec; }
 .row:first-child { border-top:none; }
@@ -384,7 +391,12 @@ function renderCampaigns() {
   let h = '<div class="legend">' + S.map((s,k) => '<span><i class="fs'+k+'"></i>'+s+'</span>').join('')
     + '<span><i class="fsx"></i>dropped at that stage</span></div>';
   const EV = AppLogic.commsTrail(RAW.trail, RAW.comments);
-  RAW.campaigns.forEach(c => {
+  const RANK = {active:0, dormant:1, stopped:2}, HEAD = {dormant:"Dormant", stopped:"Stopped"};
+  let group = "active";
+  RAW.campaigns.map(c => [c, AppLogic.campaignStatus(c, MODEL.leadsByCampaign[c.id] || [])])
+    .sort((a,b) => RANK[a[1]] - RANK[b[1]]).forEach(([c, st]) => {
+    if (st !== group) { h += group === "active" ? '' : '</div>'; group = st;
+      h += '<h2 class="camp-group">'+HEAD[st]+'</h2><div class="tiles">'; }
     const leads = MODEL.leadsByCampaign[c.id] || [];
     const f = AppLogic.funnelStages(c, leads, EV, RAW.observations);
     const unit = c.targetType === "organization"
@@ -393,7 +405,11 @@ function renderCampaigns() {
     const needs = leads.filter(l => (l.waiting === "me" && AppLogic.stateKind(c, l.state) !== "lost") ||
       (AppLogic.stateKind(c, l.state)==="active" && AppLogic.leadDue(l, new Date()))).length;
     const top = f.reached[0] || 1;
-    h += '<div class="card"><h3>'+esc(CAMPLABEL[c.id]||c.name)+'</h3>'
+    const name = esc(CAMPLABEL[c.id]||c.name);
+    // dormant/stopped campaigns: a collapsed tile that opens into the full card
+    h += (st === "active" ? '<div class="card"><h3>'+name+'</h3>'
+        : '<details class="card tile"'+(window.__openCamp === c.id ? ' open' : '')+'><summary><h3>'+name+'</h3>'
+          + '<div class="muted">'+unit+' · '+needs+' need action</div></summary>')
       + '<div class="muted">'+esc(c.targetType)+' · '+unit+' · goal: '+esc(c.goal||"—")+'</div>'
       + '<div class="muted kpi" style="margin-bottom:6px"><b>'+pct(f.reached[3], f.reached[0])+'</b> reached to won · '
       +   '<b>'+pct(f.reached[2], f.reached[1])+'</b> contacted to engaged · <b>'+needs+'</b> need action</div>';
@@ -421,8 +437,9 @@ function renderCampaigns() {
         + '<div class="meta">'+esc(org?org.name:"")+'</div></div>'
         + '<div class="meta"'+(u === 2 ? ' style="color:#b42318"' : '')+'>'+esc(when)+'</div></div>';
     });
-    h += '</details></div>';
+    h += '</details>' + (st === "active" ? '</div>' : '</details>');
   });
+  if (group !== "active") h += '</div>';
   view.innerHTML = h;
 }
 

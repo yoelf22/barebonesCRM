@@ -216,7 +216,7 @@ ENTITY = {
                                         "noFollowUp"}),
   "/org":      ("organizations.json", {"name","sector","region","url","campaignId"}),
   "/campaign": ("campaigns.json",     {"name","icp","goal","states","window",
-                                        "targetType","notes"}),
+                                        "targetType","notes","status"}),
 }
 
 

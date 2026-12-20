@@ -27,7 +27,7 @@
   const ENTITY = {
     "/lead": ["leads.json", ["state","followUpDate","waiting","notes","facts","strength","emails","handles","name","role","referredBy","noFollowUp"]],
     "/org": ["organizations.json", ["name","sector","region","url","campaignId"]],
-    "/campaign": ["campaigns.json", ["name","icp","goal","states","window","targetType","notes"]],
+    "/campaign": ["campaigns.json", ["name","icp","goal","states","window","targetType","notes","status"]],
   };
   const SERVER_ONLY = ["/import", "/dismiss", "/meeting", "/motion", "/followup"];
 

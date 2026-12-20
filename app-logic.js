@@ -134,6 +134,17 @@
     return { stages: STAGES, reached, lostAt };
   }
 
+  // Campaign page grouping. "stopped" is set by hand (campaign.status); otherwise a campaign is
+  // active while an open lead (active-kind, not nurture) is being worked: it has a follow-up
+  // date or waits on the user. A campaign with no leads yet counts as active (just started).
+  // Open leads with neither are stale, so their campaign is dormant.
+  function campaignStatus(campaign, leads) {
+    if (campaign.status === "stopped") return "stopped";
+    if (!leads.length) return "active";
+    return leads.some(l => l.state !== "nurture" && stateKind(campaign, l.state) === "active"
+      && (l.followUpDate || l.waiting === "me")) ? "active" : "dormant";
+  }
+
   // Last touch on a lead: newest trail event, else the bot's lastInbound. null when neither.
   function lastAction(trail, ob) {
     let best = null;
@@ -163,7 +174,7 @@
     return out;
   }
 
-  const api = { buildModel, commsTrail, stateKind, orgRollup, leadDue, campaignFunnel, funnelStages, actedSince, closeState,
+  const api = { buildModel, commsTrail, stateKind, orgRollup, leadDue, campaignFunnel, funnelStages, campaignStatus, actedSince, closeState,
                 upcomingMeetings, nextMeeting, meetingMismatch, leadUrgency, lastAction };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.AppLogic = api;

@@ -135,3 +135,13 @@ console.log("ok");
   assert.strictEqual(L.commsTrail({ y: [{date:"d", direction:"sent", gmailLink:"g"}] },
     [{key:"y", channel:"email", text:"Emailed them.", link:"g", ts:"t"}]).y.length, 1);
 }
+{ // campaignStatus: stopped by hand, else active/dormant from open leads
+  const L = require("./app-logic.js"), assert = require("assert");
+  const c = {states:[{key:"replied",kind:"active"},{key:"nurture",kind:"active"},{key:"passed",kind:"lost"}]};
+  assert.strictEqual(L.campaignStatus(c, []), "active");
+  assert.strictEqual(L.campaignStatus(c, [{state:"nurture"},{state:"replied",followUpDate:"2027-01-04"}]), "active");
+  assert.strictEqual(L.campaignStatus(c, [{state:"replied",waiting:"me"}]), "active");
+  assert.strictEqual(L.campaignStatus(c, [{state:"replied",waiting:"them"}]), "dormant"); // open but stale
+  assert.strictEqual(L.campaignStatus(c, [{state:"nurture"},{state:"passed"}]), "dormant");
+  assert.strictEqual(L.campaignStatus({...c, status:"stopped"}, [{state:"replied"}]), "stopped");
+}
